@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Family Lucky Spin</title>
+<style>
+:root{--bg:#101827;--panel:#182438;--muted:#9fb0c7;--white:#f7fafc;--gold:#f6c453}
+*{box-sizing:border-box}body{margin:0;background:linear-gradient(145deg,#0b1220,#172943);color:var(--white);font:16px system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+main{max-width:900px;margin:auto;padding:20px 14px 50px}.brand{text-align:center;margin:8px 0 20px}.brand h1{margin:0;font-size:clamp(27px,6vw,40px)}.brand p{color:var(--muted);margin:6px 0}
+.panel{background:rgba(24,36,56,.96);border:1px solid #31415a;border-radius:18px;padding:16px;margin:14px 0;box-shadow:0 12px 30px #0003}
+button,input{font:inherit;border-radius:12px;padding:12px 14px}button{border:0;background:var(--gold);color:#1b2433;font-weight:800;cursor:pointer}button:disabled{opacity:.45;cursor:not-allowed}.secondary{background:#344761;color:white}.danger{background:#a83c4c;color:white}.row{display:flex;gap:9px;flex-wrap:wrap;align-items:center}.row>*{flex:1}.muted{color:var(--muted)}input{background:#0d1727;color:white;border:1px solid #41516a;min-width:0;width:100%}.hidden{display:none!important}
+#setup{text-align:center}#game{display:none}.roomline{display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}.roomcode{font-size:24px;font-weight:900;letter-spacing:3px;color:var(--gold)}
+.wheelwrap{display:flex;justify-content:center;align-items:center;padding:12px 0;position:relative}.pointer{position:absolute;top:2px;z-index:2;width:0;height:0;border-left:15px solid transparent;border-right:15px solid transparent;border-top:28px solid #fff;filter:drop-shadow(0 2px 3px #000)}canvas{width:min(82vw,390px);height:min(82vw,390px);max-width:390px;max-height:390px;border-radius:50%;box-shadow:0 0 0 8px #263952,0 12px 25px #0008}
+#result{font-size:24px;text-align:center;font-weight:900;color:var(--gold);min-height:34px}
+table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:left;padding:9px 5px;border-bottom:1px solid #34445a}th{color:var(--muted);font-weight:600}.bar{height:8px;background:#34445a;border-radius:8px;overflow:hidden;margin-top:5px}.bar span{display:block;height:100%;border-radius:8px}
+#history{max-height:210px;overflow:auto}.historyitem{padding:7px 0;border-bottom:1px solid #34445a;color:#dce6f4}
+.small{font-size:13px}.notice{background:#293b53;padding:10px 12px;border-radius:12px;color:#d7e4f5;font-size:13px}
+</style></head>
+<body><main>
+<header class="brand"><h1>🎡 Family Lucky Spin</h1><p>One chance per spin · Everyone can watch live</p></header>
+<section id="setup" class="panel">
+<h2>Start or join the game</h2><p class="muted">The host creates the room. Share its link with all participants.</p>
+<div class="row"><button id="createBtn">Create new game (Host)</button></div>
+<div style="height:12px"></div><div class="row"><input id="roomInput" placeholder="Enter 6-character room code" maxlength="6"><button class="secondary" id="joinBtn">Join game</button></div>
+<p id="setupMsg" class="muted small"></p>
+</section>
+<section id="game">
+<div class="panel roomline"><div><div class="muted small">ROOM CODE</div><div class="roomcode" id="roomCode"></div></div><div class="row" style="flex:0 1 auto"><button class="secondary" id="shareBtn">Share link</button><button class="secondary" id="copyBtn">Copy link</button></div></div>
+<div class="panel">
+<div class="wheelwrap"><div class="pointer"></div><canvas id="wheel" width="800" height="800"></canvas></div>
+<div id="result">Ready to spin?</div><p class="muted small" style="text-align:center" id="roleText"></p>
+<div class="row"><button id="spinBtn">SPIN THE WHEEL</button><button class="secondary" id="resetBtn">Reset game</button></div>
+<p class="muted small" style="text-align:center">Only the host can spin or reset. All participants can watch results live.</p>
+</div>
+<div class="panel"><h2>Live scoreboard</h2><div id="scoreboard"></div></div>
+<div class="panel"><h2>Spin history</h2><div id="history" class="muted">No spins yet.</div><p id="remaining" class="small muted"></p></div>
+</section>
+</main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script>
+const firebaseConfig={
+ apiKey:"AIzaSyDuuIVJYg_2gD3LNfw6Bx2JpQ7ZrD3iPcA",
+ authDomain:"family-lucky-spin.firebaseapp.com",
+ databaseURL:"https://family-lucky-spin-default-rtdb.asia-southeast1.firebasedatabase.app",
+ projectId:"family-lucky-spin",
+ storageBucket:"family-lucky-spin.firebasestorage.app",
+ messagingSenderId:"559478054013",
+ appId:"1:559478054013:web:099f660ea668776de46514"
+};
+firebase.initializeApp(firebaseConfig);
+const auth=firebase.auth(), db=firebase.database();
+const people=[
+ {name:"Anita",total:4,color:"#ef4444"},
+ {name:"Pinky",total:2,color:"#f59e0b"},
+ {name:"Madhavi",total:4,color:"#16a34a"},
+ {name:"Saraswathi",total:2,color:"#0ea5e9"},
+ {name:"Ambika",total:4,color:"#8b5cf6"},
+ {name:"Dolly",total:1,color:"#ec4899"},
+ {name:"Kalyani",total:2,color:"#a16207"},
+ {name:"Deepa",total:1,color:"#64748b"}
+];
+const initial=["Madhavi","Anita","Ambika","Pinky","Saraswathi","Madhavi","Kalyani","Ambika","Anita","Dolly","Madhavi","Saraswathi","Ambika","Pinky","Deepa","Anita","Kalyani","Madhavi","Ambika","Anita"];
+let uid=null,room=null,isHost=false,current=null,unsub=null,lastSpinId=0;
+const $=id=>document.getElementById(id);
+function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function msg(t){$("setupMsg").textContent=t}
+function roomUrl(){return location.origin+location.pathname+"?room="+room}
+async function ensureAuth(){if(!auth.currentUser)await auth.signInAnonymously();uid=auth.currentUser.uid}
+function makeRoom(){let slots=[...initial];return {hostUid:uid,createdAt:Date.now(),spinId:0,slots,stats:people.map(p=>({name:p.name,total:p.total,wins:0,remaining:p.total,color:p.color})),history:[],lastWinner:""}}
+async function createRoom(){
+ try{await ensureAuth();let code=Math.random().toString(36).slice(2,8).toUpperCase();let ref=db.ref("rooms/"+code);while((await ref.once("value")).exists())code=Math.random().toString(36).slice(2,8).toUpperCase();
+ await db.ref("rooms/"+code).set(makeRoom());history.replaceState(null,"", "?room="+code);enterRoom(code)}
+ catch(e){msg("Could not create room: "+e.message)}
+}
+async function joinRoom(code){
+ code=(code||"").trim().toUpperCase();if(!/^[A-Z0-9]{6}$/.test(code)){msg("Please enter a valid 6-character room code.");return}
+ try{await ensureAuth();let s=await db.ref("rooms/"+code).once("value");if(!s.exists()){msg("Room not found. Check the code or ask the host for the latest link.");return}enterRoom(code)}
+ catch(e){msg("Could not join: "+e.message)}
+}
+function enterRoom(code){
+ room=code;let ref=db.ref("rooms/"+room);$("setup").style.display="none";$("game").style.display="block";$("roomCode").textContent=room;
+ if(unsub)ref.off("value",unsub);
+ unsub=ref.on("value",snap=>{if(!snap.exists()){msg("This room no longer exists.");return}
+ let next=snap.val(),old=current;current=next;isHost=next.hostUid===uid;
+ $("roleText").textContent=isHost?"You are the host. You can spin and reset.":"You are a participant. You can watch the live game.";
+ $("spinBtn").disabled=!isHost||!next.slots||next.slots.length===0;
+ $("resetBtn").disabled=!isHost;
+ if(old && next.spinId<old.spinId)lastSpinId=next.spinId;
+ if(next.spinId>lastSpinId){$("result").textContent="🎉 "+next.lastWinner+" wins this chance!";lastSpinId=next.spinId}
+ if(!old||next.spinId===0)$("result").textContent=next.spinId===0?"Ready to spin?":$("result").textContent;
+ drawWheel(next.slots||[]);renderBoard(next);});
+}
+function drawWheel(slots){
+ let c=$("wheel"),ctx=c.getContext("2d"),cx=400,cy=400,r=380;ctx.clearRect(0,0,800,800);
+ if(!slots.length){ctx.beginPath();ctx.arc(cx,cy,r,0,Math.PI*2);ctx.fillStyle="#34445a";ctx.fill();ctx.fillStyle="white";ctx.textAlign="center";ctx.font="bold 34px sans-serif";ctx.fillText("ALL CHANCES USED",cx,cy);return}
+ let step=Math.PI*2/slots.length,offset=-Math.PI/2;
+ slots.forEach((name,i)=>{let p=people.find(x=>x.name===name),a=offset+i*step,b=a+step;ctx.beginPath();ctx.moveTo(cx,cy);ctx.arc(cx,cy,r,a,b);ctx.closePath();ctx.fillStyle=p?p.color:"#777";ctx.fill();ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.stroke();ctx.save();ctx.translate(cx,cy);ctx.rotate(a+step/2);ctx.textAlign="right";ctx.fillStyle="#fff";ctx.font="bold "+Math.max(17,Math.min(27,440/slots.length))+"px sans-serif";ctx.shadowColor="#000";ctx.shadowBlur=4;ctx.fillText(name, r-24,9);ctx.restore()});
+ ctx.beginPath();ctx.arc(cx,cy,48,0,Math.PI*2);ctx.fillStyle="#fff";ctx.fill();ctx.fillStyle="#1b2433";ctx.textAlign="center";ctx.font="bold 24px sans-serif";ctx.fillText("SPIN",cx,cy+8);
+}
+function renderBoard(data){
+ let rows=(data.stats||[]).map(p=>`<tr><td><b style="color:${p.color}">● ${p.name}</b></td><td>${p.total}</td><td>${p.wins}</td><td><b>${p.remaining}</b><div class="bar"><span style="width:${p.total?p.remaining/p.total*100:0}%;background:${p.color}"></span></div></td></tr>`).join("");
+ $("scoreboard").innerHTML=`<table><thead><tr><th>Participant</th><th>Given</th><th>Won</th><th>Left</th></tr></thead><tbody>${rows}</tbody></table>`;
+ let hist=(data.history||[]).slice().reverse();$("history").innerHTML=hist.length?hist.map(h=>`<div class="historyitem">#${h.spinId} — <b>${h.winner}</b> <span class="muted">· ${new Date(h.time).toLocaleString()}</span></div>`).join(""):"No spins yet.";
+ $("remaining").textContent=`Remaining chances: ${(data.slots||[]).length} of 20`;
+}
+async function spin(){
+ if(!isHost||!current||!current.slots.length)return;
+ $("spinBtn").disabled=true;
+ try{
+  const ref=db.ref("rooms/"+room);
+  await ref.transaction(data=>{
+   if(!data||data.hostUid!==uid||!data.slots||!data.slots.length)return;
+   let index=Math.floor(Math.random()*data.slots.length),winner=data.slots[index];
+   data.slots.splice(index,1);
+   let p=data.stats.find(x=>x.name===winner);p.wins++;p.remaining--;
+   data.slots=shuffle(data.slots);data.spinId=(data.spinId||0)+1;data.lastWinner=winner;
+   data.history=data.history||[];data.history.push({spinId:data.spinId,winner,time:Date.now()});
+   return data;
+  });
+ }catch(e){alert("Spin failed: "+e.message)}finally{$("spinBtn").disabled=!isHost||!current||!current.slots.length}
+}
+async function resetGame(){if(!isHost||!confirm("Reset all 20 chances and start again?"))return;await db.ref("rooms/"+room).set(makeRoom())}
+$("createBtn").onclick=createRoom;$("joinBtn").onclick=()=>joinRoom($("roomInput").value);$("spinBtn").onclick=spin;$("resetBtn").onclick=resetGame;
+$("shareBtn").onclick=()=>{let u=roomUrl();if(navigator.share)navigator.share({title:"Family Lucky Spin",text:"Join our Family Lucky Spin game",url:u}).catch(()=>{});else prompt("Share this link:",u)};
+$("copyBtn").onclick=async()=>{try{await navigator.clipboard.writeText(roomUrl());alert("Game link copied. Share it on WhatsApp.")}catch(e){prompt("Copy this game link:",roomUrl())}};
+auth.onAuthStateChanged(user=>{if(user){uid=user.uid;let code=new URLSearchParams(location.search).get("room");if(code)joinRoom(code)}});
+</script></body></html>
