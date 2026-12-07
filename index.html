@@ -69,10 +69,13 @@ const totalChances=people.reduce((sum,p)=>sum+p.total,0);
 let uid=null,room=null,isHost=false,current=null,unsub=null,lastSpinId=0;
 const $=id=>document.getElementById(id);
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
+function canArrangeNoAdjacent(a){if(a.length<2)return true;let counts=new Map();for(const name of a)counts.set(name,(counts.get(name)||0)+1);return Math.max(...counts.values())<=Math.floor(a.length/2)}
+function hasAdjacentNames(a){return a.some((name,i)=>name===a[(i+1)%a.length])&&a.length>1}
+function shuffleNoAdjacent(a){a=[...a];if(a.length<2)return a;let counts=new Map();for(const name of a)counts.set(name,(counts.get(name)||0)+1);if(!canArrangeNoAdjacent(a))return shuffle(a);let groups=shuffle([...counts.entries()]).sort((x,y)=>y[1]-x[1]),out=Array(a.length);let index=0;for(const [name,count] of groups)for(let n=0;n<count;n++){out[index]=name;index+=2;if(index>=out.length)index=1}return hasAdjacentNames(out)?shuffle(a):out}
 function makeRoomCode(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",bytes=new Uint8Array(8);crypto.getRandomValues(bytes);return Array.from(bytes,b=>alphabet[b&31]).join("")}function msg(t){$("setupMsg").textContent=t}
 function roomUrl(){return location.origin+location.pathname+"?room="+room}
 async function ensureAuth(){if(!auth.currentUser)await auth.signInAnonymously();uid=auth.currentUser.uid}
-function makeGameState(){return {spinId:0,slots:[...initial],stats:people.map(p=>({name:p.name,total:p.total,wins:0,remaining:p.total,color:p.color})),history:[],lastWinner:"",reportedWinsAdjusted:true}}
+function makeGameState(){return {spinId:0,slots:shuffleNoAdjacent(initial),stats:people.map(p=>({name:p.name,total:p.total,wins:0,remaining:p.total,color:p.color})),history:[],lastWinner:"",reportedWinsAdjusted:true}}
 function makeRoom(){return {hostUid:uid,createdAt:Date.now(),state:makeGameState()}}
 function participantName(){return ($("participantName").value||"").trim().slice(0,40)||"Participant-"+uid.slice(-4)}
 function updateTransferOptions(members){let select=$("newHostSelect"),previous=select.value;select.innerHTML="";let entries=Object.entries(members||{}).filter(([id])=>id!==uid);for(const [id,m] of entries){let option=document.createElement("option");option.value=id;option.textContent=(m.name||"Participant")+" (…"+id.slice(-4)+")";select.appendChild(option)}if(entries.some(([id])=>id===previous))select.value=previous;$("transferControls").style.display=isHost&&entries.length?"flex":"none";$("transferBtn").disabled=!entries.length}
@@ -99,17 +102,22 @@ async function joinRoom(code){
    if(!data||!Array.isArray(data.stats))return;
    if(!data.stats.some(p=>p.name==="Ambika Co Sister")){
     data.stats.push({name:"Ambika Co Sister",total:2,wins:0,remaining:2,color:"#eab308"});
-    data.slots=shuffle([...(data.slots||[]),"Ambika Co Sister","Ambika Co Sister"]);
+    data.slots=shuffleNoAdjacent([...(data.slots||[]),"Ambika Co Sister","Ambika Co Sister"]);
    }
+   let kalyaniSlotConsumed=false;
    if(!data.reportedWinsAdjusted || (!data.kalyaniReportedWinAdjusted && room==="S3JDAB6X")){
     data.slots=data.slots||[];
     for(const name of ["Ambika","Kalyani"]){
      let p=data.stats.find(entry=>entry.name===name);
-     if(p&&p.wins<1){p.wins=1;p.remaining=Math.max(0,p.total-1);let index=data.slots.indexOf(name);if(index>=0)data.slots.splice(index,1)}
+     if(p&&p.wins<1){p.wins=1;p.remaining=Math.max(0,p.total-1);let index=data.slots.indexOf(name);if(index>=0){data.slots.splice(index,1);if(name==="Kalyani")kalyaniSlotConsumed=true}}
     }
     data.reportedWinsAdjusted=true;
-    if(room==="S3JDAB6X")data.kalyaniReportedWinAdjusted=true;
    }
+   if(room==="S3JDAB6X"&&!data.kalyaniReportedWinAdjusted){
+    const p=data.stats.find(entry=>entry.name==="Kalyani");
+    if(p){if(p.wins<1){p.wins=1;p.remaining=Math.max(0,p.total-1)}if(!kalyaniSlotConsumed){let index=data.slots.indexOf("Kalyani");if(index>=0)data.slots.splice(index,1)}data.kalyaniReportedWinAdjusted=true}
+   }
+   data.slots=shuffleNoAdjacent(data.slots||[]);
    return data;
   });
  }
@@ -145,10 +153,12 @@ async function spin(){
   const ref=db.ref("rooms/"+room+"/state");
   await ref.transaction(data=>{
    if(!data||!data.slots||!data.slots.length)return;
-   let index=Math.floor(Math.random()*data.slots.length),winner=data.slots[index];
+   const eligible=data.slots.map((name,index)=>({name,index})).filter(({index})=>{let remaining=data.slots.filter((_,i)=>i!==index);return canArrangeNoAdjacent(remaining)});
+   const choices=eligible.length?eligible:data.slots.map((name,index)=>({name,index}));
+   let {index}=choices[Math.floor(Math.random()*choices.length)],winner=data.slots[index];
    data.slots.splice(index,1);
    let p=data.stats.find(x=>x.name===winner);if(!p)return; p.wins++;p.remaining--;
-   data.slots=shuffle(data.slots);data.spinId=(data.spinId||0)+1;data.lastWinner=winner;
+   data.slots=shuffleNoAdjacent(data.slots);data.spinId=(data.spinId||0)+1;data.lastWinner=winner;
    data.history=data.history||[];data.history.push({spinId:data.spinId,winner,time:Date.now()});
    return data;
   });
