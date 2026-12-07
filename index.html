@@ -72,7 +72,7 @@ function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math
 function makeRoomCode(){const alphabet="ABCDEFGHJKLMNPQRSTUVWXYZ23456789",bytes=new Uint8Array(8);crypto.getRandomValues(bytes);return Array.from(bytes,b=>alphabet[b&31]).join("")}function msg(t){$("setupMsg").textContent=t}
 function roomUrl(){return location.origin+location.pathname+"?room="+room}
 async function ensureAuth(){if(!auth.currentUser)await auth.signInAnonymously();uid=auth.currentUser.uid}
-function makeGameState(){return {spinId:0,slots:[...initial],stats:people.map(p=>({name:p.name,total:p.total,wins:0,remaining:p.total,color:p.color})),history:[],lastWinner:""}}
+function makeGameState(){return {spinId:0,slots:[...initial],stats:people.map(p=>({name:p.name,total:p.total,wins:0,remaining:p.total,color:p.color})),history:[],lastWinner:"",reportedWinsAdjusted:true}}
 function makeRoom(){return {hostUid:uid,createdAt:Date.now(),state:makeGameState()}}
 function participantName(){return ($("participantName").value||"").trim().slice(0,40)||"Participant-"+uid.slice(-4)}
 function updateTransferOptions(members){let select=$("newHostSelect"),previous=select.value;select.innerHTML="";let entries=Object.entries(members||{}).filter(([id])=>id!==uid);for(const [id,m] of entries){let option=document.createElement("option");option.value=id;option.textContent=(m.name||"Participant")+" (…"+id.slice(-4)+")";select.appendChild(option)}if(entries.some(([id])=>id===previous))select.value=previous;$("transferControls").style.display=isHost&&entries.length?"flex":"none";$("transferBtn").disabled=!entries.length}
@@ -101,13 +101,14 @@ async function joinRoom(code){
     data.stats.push({name:"Ambika Co Sister",total:2,wins:0,remaining:2,color:"#eab308"});
     data.slots=shuffle([...(data.slots||[]),"Ambika Co Sister","Ambika Co Sister"]);
    }
-   if(!data.reportedWinsAdjusted){
+   if(!data.reportedWinsAdjusted || (!data.kalyaniReportedWinAdjusted && room==="S3JDAB6X")){
     data.slots=data.slots||[];
     for(const name of ["Ambika","Kalyani"]){
      let p=data.stats.find(entry=>entry.name===name);
      if(p&&p.wins<1){p.wins=1;p.remaining=Math.max(0,p.total-1);let index=data.slots.indexOf(name);if(index>=0)data.slots.splice(index,1)}
     }
     data.reportedWinsAdjusted=true;
+    if(room==="S3JDAB6X")data.kalyaniReportedWinAdjusted=true;
    }
    return data;
   });
