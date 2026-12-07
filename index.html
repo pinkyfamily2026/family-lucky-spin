@@ -59,11 +59,13 @@ const people=[
  {name:"Madhavi",total:4,color:"#16a34a"},
  {name:"Saraswathi",total:2,color:"#0ea5e9"},
  {name:"Ambika",total:4,color:"#8b5cf6"},
+ {name:"Ambika Co Sister",total:2,color:"#eab308"},
  {name:"Dolly",total:1,color:"#ec4899"},
  {name:"Kalyani",total:2,color:"#a16207"},
  {name:"Deepa",total:1,color:"#64748b"}
 ];
-const initial=["Madhavi","Anita","Ambika","Pinky","Saraswathi","Madhavi","Kalyani","Ambika","Anita","Dolly","Madhavi","Saraswathi","Ambika","Pinky","Deepa","Anita","Kalyani","Madhavi","Ambika","Anita"];
+const initial=["Madhavi","Anita","Ambika","Pinky","Saraswathi","Madhavi","Kalyani","Ambika","Anita","Dolly","Madhavi","Saraswathi","Ambika","Pinky","Deepa","Anita","Kalyani","Madhavi","Ambika","Anita","Ambika Co Sister","Ambika Co Sister"];
+const totalChances=people.reduce((sum,p)=>sum+p.total,0);
 let uid=null,room=null,isHost=false,current=null,unsub=null,lastSpinId=0;
 const $=id=>document.getElementById(id);
 function shuffle(a){a=[...a];for(let i=a.length-1;i>0;i--){let j=Math.floor(Math.random()*(i+1));[a[i],a[j]]=[a[j],a[i]]}return a}
@@ -92,6 +94,24 @@ async function joinRoom(code){
   let legacy={spinId:roomData.spinId||0,slots:roomData.slots||[],stats:roomData.stats||[],history:roomData.history||[],lastWinner:roomData.lastWinner||""};
   await ref.child("state").transaction(existing=>existing===null?legacy:undefined);
  }
+ if(roomData&&roomData.hostUid===uid){
+  await ref.child("state").transaction(data=>{
+   if(!data||!Array.isArray(data.stats))return;
+   if(!data.stats.some(p=>p.name==="Ambika Co Sister")){
+    data.stats.push({name:"Ambika Co Sister",total:2,wins:0,remaining:2,color:"#eab308"});
+    data.slots=shuffle([...(data.slots||[]),"Ambika Co Sister","Ambika Co Sister"]);
+   }
+   if(!data.reportedWinsAdjusted){
+    data.slots=data.slots||[];
+    for(const name of ["Ambika","Kalyani"]){
+     let p=data.stats.find(entry=>entry.name===name);
+     if(p&&p.wins<1){p.wins=1;p.remaining=Math.max(0,p.total-1);let index=data.slots.indexOf(name);if(index>=0)data.slots.splice(index,1)}
+    }
+    data.reportedWinsAdjusted=true;
+   }
+   return data;
+  });
+ }
  if(unsub)ref.off("value",unsub);
  unsub=ref.on("value",snap=>{if(!snap.exists()){msg("This room no longer exists.");return}
  let roomData=snap.val(),next=roomData.state||roomData,old=current;current=roomData;isHost=roomData.hostUid===uid;
@@ -115,7 +135,7 @@ function renderBoard(data){
  let rows=(data.stats||[]).map(p=>`<tr><td><b style="color:${p.color}">● ${p.name}</b></td><td>${p.total}</td><td>${p.wins}</td><td><b>${p.remaining}</b><div class="bar"><span style="width:${p.total?p.remaining/p.total*100:0}%;background:${p.color}"></span></div></td></tr>`).join("");
  $("scoreboard").innerHTML=`<table><thead><tr><th>Participant</th><th>Given</th><th>Won</th><th>Left</th></tr></thead><tbody>${rows}</tbody></table>`;
  let hist=(data.history||[]).slice().reverse();$("history").innerHTML=hist.length?hist.map(h=>`<div class="historyitem">#${h.spinId} — <b>${h.winner}</b> <span class="muted">· ${new Date(h.time).toLocaleString()}</span></div>`).join(""):"No spins yet.";
- $("remaining").textContent=`Remaining chances: ${(data.slots||[]).length} of 20`;
+ $("remaining").textContent=`Remaining chances: ${(data.slots||[]).length} of ${totalChances}`;
 }
 async function spin(){
  if(!isHost||!current)return;
@@ -133,7 +153,7 @@ async function spin(){
   });
  }catch(e){alert("Spin failed: "+e.message)}finally{$("spinBtn").disabled=!isHost||!current||!current.state||!current.state.slots.length}
 }
-async function resetGame(){if(!isHost||!confirm("Reset all 20 chances and start again?"))return;await db.ref("rooms/"+room+"/state").set(makeGameState())}
+async function resetGame(){if(!isHost||!confirm(`Reset all ${totalChances} chances and start again?`))return;await db.ref("rooms/"+room+"/state").set(makeGameState())}
 async function transferHost(){let target=$("newHostSelect").value;if(!isHost||!target||!current||!current.members||!current.members[target])return;let name=current.members[target].name||"this participant";if(!confirm("Transfer host control to "+name+"? The game and history will stay unchanged."))return;try{await db.ref("rooms/"+room+"/hostUid").set(target)}catch(e){alert("Host transfer failed: "+e.message)}}
 $("createBtn").onclick=createRoom;$("joinBtn").onclick=()=>joinRoom($("roomInput").value);$("spinBtn").onclick=spin;$("resetBtn").onclick=resetGame;$("transferBtn").onclick=transferHost;
 $("shareBtn").onclick=()=>{let u=roomUrl();if(navigator.share)navigator.share({title:"Family Lucky Spin",text:"Join our Family Lucky Spin game",url:u}).catch(()=>{});else prompt("Share this link:",u)};
